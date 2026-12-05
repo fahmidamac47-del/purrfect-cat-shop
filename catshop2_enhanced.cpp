@@ -810,363 +810,319 @@ case TRICK_FETCH:
     glDisable(GL_BLEND);
 }
 
-void drawCat(float cx, float cy, Cat& cat, float scale=1.0f, bool selected=false){ 
-    float bw=55*scale, bh=42*scale; 
-    float hw=28*scale, hh=26*scale; 
+// Quadratic curve helper used by the realistic coat, tail and facial details.
+// Kept local to the cat renderer so the rest of the project remains unchanged.
+void drawCatBezier(float x0,float y0,float x1,float y1,float x2,float y2,
+                   float width,int segments=16){
+    glLineWidth(width);
+    glBegin(GL_LINE_STRIP);
+    for(int i=0;i<=segments;i++){
+        float t=(float)i/(float)segments, u=1.0f-t;
+        glVertex2f(u*u*x0+2.0f*u*t*x1+t*t*x2,
+                   u*u*y0+2.0f*u*t*y1+t*t*y2);
+    }
+    glEnd();
+    glLineWidth(1.0f);
+}
 
-    float bs = 1.0f + 0.012f*sinf(cat.breathe); 
+void drawCat(float cx, float cy, Cat& cat, float scale=1.0f, bool selected=false){
+    // Realistic side/three-quarter cat silhouette. Signature and game-state
+    // inputs are unchanged: all existing callers and AI/animation code remain valid.
+    const float s=scale;
+    const float breath=1.0f+0.012f*sinf(cat.breathe);
+    const bool asleep=cat.sleeping;
+    const bool fluffy=(cat.type==PERSIAN || cat.type==RAGDOLL);
+    const float bodyX=cx-5.0f*s;
+    const float bodyY=cy+1.0f*s;
+    const float bodyRX=(cat.stretching?56.0f:48.0f)*s*breath;
+    const float bodyRY=(cat.stretching?23.0f:27.0f)*s*breath;
+    const float headX=cx+29.0f*s;
+    float headY=cy+30.0f*s;
+    if(cat.eating) headY-=7.0f*s;
+    if(asleep) headY-=13.0f*s;
+    const float floorY=cy-34.0f*s;
 
-    // Shadow
-    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA); 
-    setColor4(0,0,0,0.15f); 
-    drawEllipse(cx, cy-bh*0.52f-2*scale, bw*0.9f*bs, 7*scale); 
-    glDisable(GL_BLEND); 
+    const float cr=cat.br, cg=cat.bg, cb=cat.bb;
+    const float dr=clamp(cr*0.62f,0.0f,1.0f);
+    const float dg=clamp(cg*0.62f,0.0f,1.0f);
+    const float db=clamp(cb*0.62f,0.0f,1.0f);
+    const float lr=clamp(cr+0.18f,0.0f,1.0f);
+    const float lg=clamp(cg+0.18f,0.0f,1.0f);
+    const float lb=clamp(cb+0.18f,0.0f,1.0f);
 
-    // Selection glow
-    if(selected){ 
-        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA); 
-        float pulse=0.5f+0.5f*sinf(globalTime*3); 
-        setColor4(0.9f,0.8f,0.1f, 0.3f*pulse); 
-        drawEllipse(cx, cy, bw*1.3f*bs, (bh*1.5f+hh*2)*scale); 
-        glDisable(GL_BLEND); 
-        setColor(0.95f,0.8f,0.1f); 
-        glLineWidth(2.0f); 
-        drawEllipse(cx, cy, bw*1.35f*bs, (bh*1.55f+hh*2)*scale, 48, false); 
-        glLineWidth(1); 
-    } 
-
-    // Sleeping
-    if(cat.sleeping){ 
-        setColor(cat.br,cat.bg,cat.bb); 
-        drawEllipse(cx, cy, bw*1.2f*bs, bh*0.55f); 
-        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA); 
-        float za=0.5f+0.5f*sinf(globalTime*1.5f); 
-        setColor4(0.6f,0.6f,0.9f,za); 
-        drawText(cx+bw*0.6f, cy+bh*0.3f,"z",0.7f); 
-        setColor4(0.6f,0.6f,0.9f,za*0.7f); 
-        drawText(cx+bw*0.75f, cy+bh*0.5f,"z",0.9f); 
-        glDisable(GL_BLEND); 
-        return; 
-    } 
-
-    // Tail
-    float ta=(cat.tailAngle+cat.tailWobble)*(PI/180.0f); 
-    float tx1=cx-bw*0.5f*bs, ty1=cy; 
-    float tx2=tx1-28*scale*cosf(ta), ty2=ty1+30*scale*sinf(ta); 
-    float tx3=tx2-10*scale*cosf(ta+0.4f), ty3=ty2+18*scale*sinf(ta+0.4f); 
-    setColor(cat.br,cat.bg,cat.bb); 
-    glLineWidth(6.5f*scale); glBegin(GL_LINE_STRIP); 
-    glVertex2f(tx1,ty1); glVertex2f(tx2,ty2); glVertex2f(tx3,ty3); glEnd(); 
-    setColor(clamp(cat.br+0.2f,0,1),clamp(cat.bg+0.2f,0,1),clamp(cat.bb+0.2f,0,1)); 
-    glLineWidth(4*scale); glBegin(GL_LINE_STRIP); 
-    glVertex2f(tx2,ty2); glVertex2f(tx3,ty3); glEnd(); 
-    glLineWidth(1); 
-
-    // Body
-    setColor(cat.br,cat.bg,cat.bb); 
-    drawEllipse(cx, cy, bw*bs, bh*bs); 
-
-    // Calico spots
-    if(cat.hasSpots){ 
-        setColor(clamp(cat.br-0.3f,0,1), clamp(cat.bg-0.1f,0,1), cat.bb*0.5f); 
-        for(int si=0;si<3;si++){ 
-            float sx=cx+(cat.spotSeeds[si*2]-0.5f)*bw*1.2f; 
-            float sy=cy+(cat.spotSeeds[si*2+1]-0.5f)*bh*1.0f; 
-            drawEllipse(sx,sy, 12*scale, 10*scale); 
-        } 
-        setColor(0.85f,0.35f,0.10f); 
-        for(int si=0;si<2;si++){ 
-            float sx=cx+(cat.spotSeeds[si*2+1]-0.5f)*bw*0.8f; 
-            float sy=cy+(cat.spotSeeds[si*2]-0.5f)*bh*0.8f; 
-            drawEllipse(sx,sy, 9*scale, 7*scale); 
-        } 
-    } 
-
-    // Tabby stripes
-    if(cat.type==TABBY){ 
-        for(int i=-1;i<=1;i++){ 
-            float sx=cx+i*13*scale*bs; 
-            glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA); 
-            setColor4(cat.sr,cat.sg,cat.sb,0.65f); 
-            drawRect(sx-2*scale, cy-bh*0.5f*bs, 4*scale, bh*bs); 
-            glDisable(GL_BLEND); 
-        } 
+    // Ground contact shadow and selected-cat highlight.
+    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    setColor4(0.02f,0.015f,0.025f,0.20f);
+    drawEllipse(cx-2.0f*s,floorY-1.0f*s,53.0f*s,6.5f*s,40,true);
+    glDisable(GL_BLEND);
+    if(selected){
+        float pulse=0.5f+0.5f*sinf(globalTime*3.0f);
+        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        setColor4(1.0f,0.78f,0.16f,0.10f+0.10f*pulse);
+        drawEllipse(cx+2.0f*s,cy+12.0f*s,69.0f*s,78.0f*s,48,true);
+        glDisable(GL_BLEND);
+        setColor(0.96f,0.76f,0.12f);
+        drawEllipse(cx+2.0f*s,cy+12.0f*s,70.0f*s,79.0f*s,48,false);
     }
 
-    // Tiger stripes (Bengal style - bold diagonal)
-    if(cat.type==TIGER_CAT){
-        for(int i=-2;i<=2;i++){
-            float sx=cx+i*11*scale*bs;
-            glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-            setColor4(cat.sr,cat.sg,cat.sb,0.80f);
-            // Diagonal stripe
-            glBegin(GL_QUADS);
-            glVertex2f(sx-3*scale, cy-bh*0.5f*bs);
-            glVertex2f(sx+3*scale, cy-bh*0.5f*bs);
-            glVertex2f(sx+6*scale, cy+bh*0.5f*bs);
-            glVertex2f(sx, cy+bh*0.5f*bs);
-            glEnd();
-            glDisable(GL_BLEND);
+    // Tail: layered stroke creates a tapered, softly shaded tail.
+    float tailA=(cat.tailAngle+cat.tailWobble)*(PI/180.0f);
+    float tailX0=bodyX-bodyRX*0.88f, tailY0=bodyY+1.0f*s;
+    float curl=asleep?1.0f:0.0f;
+    float tailX1=tailX0-20.0f*s*cosf(tailA+0.12f);
+    float tailY1=tailY0+17.0f*s*sinf(tailA+0.12f)+curl*10.0f*s;
+    float tailX2=tailX1-20.0f*s*cosf(tailA+0.42f);
+    float tailY2=tailY1+24.0f*s*sinf(tailA+0.42f)+curl*13.0f*s;
+    float tailX3=tailX2-12.0f*s*cosf(tailA+0.72f);
+    float tailY3=tailY2+18.0f*s*sinf(tailA+0.72f)+curl*9.0f*s;
+    setColor(dr,dg,db);
+    glLineWidth((fluffy?10.0f:7.0f)*s);
+    glBegin(GL_LINE_STRIP);
+    for(int i=0;i<=20;i++){
+        float t=(float)i/20.0f,u=1.0f-t;
+        float x=u*u*u*tailX0+3*u*u*t*tailX1+3*u*t*t*tailX2+t*t*t*tailX3;
+        float y=u*u*u*tailY0+3*u*u*t*tailY1+3*u*t*t*tailY2+t*t*t*tailY3;
+        glVertex2f(x,y);
+    }
+    glEnd();
+    setColor(cr,cg,cb);
+    glLineWidth((fluffy?6.5f:4.2f)*s);
+    glBegin(GL_LINE_STRIP);
+    for(int i=0;i<=20;i++){
+        float t=(float)i/20.0f,u=1.0f-t;
+        float x=u*u*u*tailX0+3*u*u*t*tailX1+3*u*t*t*tailX2+t*t*t*tailX3;
+        float y=u*u*u*tailY0+3*u*u*t*tailY1+3*u*t*t*tailY2+t*t*t*tailY3;
+        glVertex2f(x,y);
+    }
+    glEnd(); glLineWidth(1.0f);
+
+    // Hind legs are behind the torso. The gait still uses the original pawAnim.
+    float gait=cat.moving?cat.pawAnim:0.0f;
+    for(int side=-1;side<=1;side+=2){
+        float lx=bodyX-side*22.0f*s;
+        float offset=(side<0?gait:-gait)*0.30f;
+        setColor(dr,dg,db);
+        drawEllipse(lx+offset,floorY+17.0f*s,10.0f*s,19.0f*s,32,true);
+        setColor(cr,cg,cb);
+        drawEllipse(lx+offset,floorY+7.0f*s,10.5f*s,7.0f*s,28,true);
+    }
+
+    // Torso, belly shade and shoulder/chest volume.
+    setColor(dr,dg,db);
+    drawEllipse(bodyX,bodyY-2.0f*s,bodyRX*1.02f,bodyRY*1.02f,56,true);
+    setColor(cr,cg,cb);
+    drawEllipse(bodyX,bodyY+1.0f*s,bodyRX,bodyRY,56,true);
+    setColor(lr,lg,lb);
+    drawEllipse(bodyX+4.0f*s,bodyY+bodyRY*0.48f,bodyRX*0.62f,bodyRY*0.34f,48,true);
+    setColor(clamp(cr+0.22f,0,1),clamp(cg+0.21f,0,1),clamp(cb+0.20f,0,1));
+    drawEllipse(headX-10.0f*s,bodyY+8.0f*s,17.0f*s,20.0f*s,40,true);
+
+    // Breed coat markings follow the body curvature rather than square blocks.
+    if(cat.type==TABBY || cat.type==GINGER_CAT || cat.type==TIGER_CAT){
+        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        setColor4(cat.sr,cat.sg,cat.sb,cat.type==TIGER_CAT?0.78f:0.58f);
+        int stripes=(cat.type==TIGER_CAT?5:4);
+        for(int i=0;i<stripes;i++){
+            float x=bodyX-25.0f*s+i*13.0f*s;
+            drawCatBezier(x-3.0f*s,bodyY+bodyRY*0.86f,
+                          x+5.0f*s,bodyY+2.0f*s,
+                          x-1.0f*s,bodyY-bodyRY*0.82f,2.3f*s,14);
+        }
+        glDisable(GL_BLEND);
+    }
+    if(cat.hasSpots || cat.type==CALICO){
+        for(int i=0;i<3;i++){
+            float px=bodyX+(cat.spotSeeds[i*2]-0.5f)*bodyRX*1.35f;
+            float py=bodyY+(cat.spotSeeds[i*2+1]-0.5f)*bodyRY*1.30f;
+            setColor(cat.sr,cat.sg,cat.sb);
+            drawEllipse(px,py,7.0f*s+(i%2)*2.0f*s,5.0f*s,24,true);
+        }
+        if(cat.type==CALICO){
+            setColor(0.86f,0.38f,0.12f); drawEllipse(bodyX-25*s,bodyY+8*s,9*s,6*s,24,true);
+            setColor(0.12f,0.10f,0.10f); drawEllipse(bodyX+14*s,bodyY-10*s,8*s,6*s,24,true);
         }
     }
-
-    // Ginger stripes (horizontal)
-    if(cat.type==GINGER_CAT){
-        for(int i=-1;i<=1;i++){
-            float sy=cy+i*14*scale*bs;
-            glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-            setColor4(cat.sr,cat.sg,cat.sb,0.60f);
-            drawRect(cx-bw*0.8f*bs, sy-2*scale, bw*1.6f*bs, 4*scale);
-            glDisable(GL_BLEND);
-        }
+    if(cat.type==SIAMESE || cat.type==RAGDOLL){
+        setColor(cat.sr,cat.sg,cat.sb);
+        drawEllipse(bodyX-2.0f*s,bodyY-1.0f*s,bodyRX*0.22f,bodyRY*0.60f,36,true);
     }
-
-    // Sphinx – wrinkles (mostly bare skin)
+    if(cat.type==BLACK_CAT){
+        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        setColor4(0.82f,0.80f,0.88f,0.16f);
+        drawEllipse(bodyX+5*s,bodyY+bodyRY*0.55f,bodyRX*0.55f,4*s,36,true);
+        glDisable(GL_BLEND);
+    }
     if(cat.type==SPHINX_CAT){
-        setColor(clamp(cat.br-0.05f,0,1), clamp(cat.bg-0.05f,0,1), clamp(cat.bb-0.05f,0,1));
-        for(int i=-1;i<=1;i++){
-            float sy=cy+i*12*scale*bs;
-            glLineWidth(1.5f*scale);
-            drawArc(cx, sy, bw*0.6f*bs, PI*0.2f, PI*0.8f, 1.2f*scale, 10);
+        setColor(dr,dg,db);
+        for(int i=-1;i<=1;i++)
+            drawCatBezier(bodyX-22*s,bodyY+i*8*s,bodyX,bodyY+i*11*s,bodyX+22*s,bodyY+i*7*s,1.0f*s,12);
+    }
+    if(cat.type==PERSIAN || cat.type==RAGDOLL){
+        setColor(lr,lg,lb);
+        for(int i=0;i<7;i++){
+            float x=bodyX-28*s+i*9*s;
+            drawEllipse(x,bodyY+bodyRY*0.66f,5.0f*s,4.0f*s,18,true);
         }
-        glLineWidth(1);
     }
 
-    // Siamese dark body points 
-    if(cat.type==SIAMESE){ 
-        setColor(cat.sr,cat.sg,cat.sb); 
-        drawEllipse(cx, cy+10*scale*bs, bw*0.45f*bs, bh*0.4f*bs); 
-    } 
+    // Forelegs and rounded paws; alternating offsets retain the walk animation.
+    for(int side=-1;side<=1;side+=2){
+        float lx=headX-15.0f*s+(side<0?-7.0f:8.0f)*s;
+        float pawOffset=cat.pawAnim*(side>0?0.42f:-0.42f);
+        setColor(dr,dg,db);
+        drawEllipse(lx,floorY+19.0f*s,7.5f*s,18.0f*s,28,true);
+        setColor(cr,cg,cb);
+        drawEllipse(lx+pawOffset,floorY+6.0f*s,9.0f*s,7.0f*s,28,true);
+        setColor(lr,lg,lb);
+        for(int toe=-1;toe<=1;toe++)
+            drawCatBezier(lx+pawOffset+(toe*3.0f-1.0f)*s,floorY+4.0f*s,
+                          lx+pawOffset+toe*3.0f*s,floorY+2.5f*s,
+                          lx+pawOffset+(toe*3.0f+1.0f)*s,floorY+4.0f*s,0.8f*s,6);
+    }
 
-    // Ragdoll colour-point chest 
-    if(cat.type==RAGDOLL){ 
-        setColor(clamp(cat.br+0.05f,0,1),clamp(cat.bg+0.05f,0,1),clamp(cat.bb+0.05f,0,1)); 
-        drawEllipse(cx, cy+5*scale*bs, bw*0.52f*bs, bh*0.52f*bs); 
-        setColor(cat.sr,cat.sg,cat.sb); 
-        drawEllipse(cx, cy-10*scale*bs, bw*0.15f*bs, bh*0.15f*bs); 
-    } 
-
-    // Belly
-    setColor(clamp(cat.br+0.16f,0,1),clamp(cat.bg+0.16f,0,1),clamp(cat.bb+0.16f,0,1)); 
-    drawEllipse(cx, cy+7*scale*bs, bw*0.46f*bs, bh*0.5f*bs); 
-
-    // Legs
-    setColor(cat.br,cat.bg,cat.bb); 
-    for(int si=-1;si<=1;si+=2){ 
-        float lx=cx+si*18*scale*bs; 
-        drawEllipse(lx, cy-bh*0.48f*bs, 9*scale, 15*scale); 
-        drawEllipse(lx, cy-bh*0.48f*bs-13*scale, 11*scale, 6*scale); 
-        float paw=cat.pawAnim*(si>0?1:-1); 
-        drawEllipse(lx+paw, cy+bh*0.14f*bs, 8*scale, 13*scale); 
-        drawEllipse(lx+paw, cy+bh*0.14f*bs-12*scale, 10*scale, 5*scale); 
-        setColor(clamp(cat.br+0.10f,0,1),clamp(cat.bg+0.05f,0,1),clamp(cat.bb+0.05f,0,1)); 
-        for(int b=-1;b<=1;b++){ 
-            drawCircle(lx+paw+b*3*scale, cy+bh*0.14f*bs-14*scale, 1.5f*scale,6); 
-        } 
-    } 
-
-    // Head
-    float headY=cy+bh*0.55f*bs+hh*0.55f; 
-    setColor(cat.br,cat.bg,cat.bb); 
-    drawEllipse(cx, headY, hw*bs, hh*bs); 
-
-    // Sphinx – wrinkled bald head
+    // Head: cheeks and muzzle are offset forward to make a recognizable feline profile.
+    setColor(dr,dg,db); drawEllipse(headX,headY-1.5f*s,26.0f*s,23.0f*s,48,true);
+    setColor(cr,cg,cb); drawEllipse(headX,headY+1.0f*s,25.0f*s,22.0f*s,48,true);
+    setColor(lr,lg,lb); drawEllipse(headX+5.0f*s,headY-7.0f*s,20.0f*s,13.0f*s,40,true);
+    if(cat.type==SIAMESE || cat.type==RAGDOLL){
+        setColor(cat.sr,cat.sg,cat.sb);
+        drawEllipse(headX+6.0f*s,headY-4.0f*s,17.0f*s,17.0f*s,40,true);
+    }
+    if(cat.type==PERSIAN){
+        setColor(lr,lg,lb);
+        for(int i=0;i<9;i++){
+            float a=PI*0.10f+i*(PI*0.80f/8.0f);
+            drawEllipse(headX+cosf(a)*23.0f*s,headY-4.0f*s+sinf(a)*18.0f*s,4.5f*s,5.5f*s,18,true);
+        }
+    }
     if(cat.type==SPHINX_CAT){
-        setColor(clamp(cat.br-0.05f,0,1), clamp(cat.bg-0.05f,0,1), clamp(cat.bb-0.05f,0,1));
-        drawArc(cx-5*scale, headY+2*scale, 8*scale, 0, PI, 1.0f*scale, 6);
-        drawArc(cx+5*scale, headY+2*scale, 8*scale, 0, PI, 1.0f*scale, 6);
+        setColor(dr,dg,db);
+        drawCatBezier(headX-12*s,headY+7*s,headX,headY+3*s,headX+12*s,headY+7*s,1.0f*s,10);
+        drawCatBezier(headX-11*s,headY-1*s,headX,headY-4*s,headX+11*s,headY-1*s,0.9f*s,10);
     }
 
-    // Siamese face mask 
-    if(cat.type==SIAMESE){ 
-        setColor(cat.sr,cat.sg,cat.sb); 
-        drawEllipse(cx, headY-2*scale, hw*0.5f*bs, hh*0.52f*bs); 
-    } 
+    // Tall triangular ears, smaller and rounder on the Persian.
+    float earH=(cat.type==SPHINX_CAT?29.0f:(cat.type==PERSIAN?16.0f:22.0f))*s;
+    setColor(dr,dg,db);
+    drawTriangle(headX-19*s,headY+12*s,headX-16*s,headY+earH,headX-3*s,headY+16*s);
+    drawTriangle(headX+3*s,headY+16*s,headX+17*s,headY+earH,headX+20*s,headY+12*s);
+    setColor(cr,cg,cb);
+    drawTriangle(headX-17*s,headY+13*s,headX-15*s,headY+earH-4*s,headX-7*s,headY+16*s);
+    drawTriangle(headX+7*s,headY+16*s,headX+15*s,headY+earH-4*s,headX+18*s,headY+13*s);
+    setColor(0.78f,0.40f,0.44f);
+    drawTriangle(headX-15*s,headY+14*s,headX-15*s,headY+earH-7*s,headX-9*s,headY+16*s);
+    drawTriangle(headX+9*s,headY+16*s,headX+15*s,headY+earH-7*s,headX+15*s,headY+14*s);
 
-    // Ragdoll face 
-    if(cat.type==RAGDOLL){ 
-        setColor(cat.sr,cat.sg,cat.sb); 
-        drawEllipse(cx, headY-4*scale*bs, hw*0.55f*bs, hh*0.48f*bs); 
-    } 
-
-    // Ears
-    float earTop=headY+hh*bs; 
-    setColor(cat.br,cat.bg,cat.bb); 
-    // Sphinx has large ears
-    float earH = (cat.type==SPHINX_CAT) ? 28*scale : 19*scale;
-    drawTriangle(cx-hw*0.52f*bs, earTop, 
-                 cx-hw*0.20f*bs, earTop+earH, 
-                 cx-hw*0.02f*bs, earTop+2*scale); 
-    drawTriangle(cx+hw*0.52f*bs, earTop, 
-                 cx+hw*0.20f*bs, earTop+earH, 
-                 cx+hw*0.02f*bs, earTop+2*scale); 
-    // inner ear
-    setColor(clamp(cat.br+0.18f,0,1), clamp(cat.bg-0.02f,0,1), clamp(cat.bb-0.02f,0,1)); 
-    drawTriangle(cx-hw*(0.44f)*bs, earTop+3*scale, 
-                 cx-hw*0.20f*bs,   earTop+earH*0.7f, 
-                 cx-hw*(0.16f)*bs, earTop+4*scale); 
-    drawTriangle(cx+hw*(0.44f)*bs, earTop+3*scale, 
-                 cx+hw*0.20f*bs,   earTop+earH*0.7f, 
-                 cx+hw*(0.16f)*bs, earTop+4*scale); 
-
-    // Persian fur ring 
-    if(cat.type==PERSIAN){ 
-        for(int ri=0;ri<14;ri++){ 
-            float a=2*PI*ri/14+globalTime*0.4f; 
-            setColor(clamp(cat.br+0.18f,0,1),clamp(cat.bg+0.12f,0,1),clamp(cat.bb+0.10f,0,1)); 
-            drawEllipse(cx+cosf(a)*hw*0.9f*bs, headY+sinf(a)*hh*0.9f*bs, 5*scale,3.5f*scale); 
-        } 
-    } 
-
-    // Eyes
-    float eyY=headY+hh*0.52f*bs; 
-    float eyX=hw*0.38f*bs; 
-    float blinkH=cat.blinking?1.2f*scale:5.5f*scale; 
-
-    setColor(1,1,1); 
-    drawEllipse(cx-eyX, eyY, 6.5f*scale, blinkH); 
-    drawEllipse(cx+eyX, eyY, 6.5f*scale, blinkH); 
-    setColor(cat.er,cat.eg,cat.eb); 
-    drawEllipse(cx-eyX, eyY, 4.5f*scale, cat.blinking?0.8f*scale:5*scale); 
-    drawEllipse(cx+eyX, eyY, 4.5f*scale, cat.blinking?0.8f*scale:5*scale); 
-    setColor(0.04f,0.02f,0.02f); 
-    drawEllipse(cx-eyX, eyY, 1.4f*scale, cat.blinking?0.5f*scale:5*scale); 
-    drawEllipse(cx+eyX, eyY, 1.4f*scale, cat.blinking?0.5f*scale:5*scale); 
-    setColor(1,1,1); 
-    drawCircle(cx-eyX+2*scale, eyY+1.5f*scale, 1.4f*scale,6); 
-    drawCircle(cx+eyX+2*scale, eyY+1.5f*scale, 1.4f*scale,6); 
-
-    // Nose & Mouth
-    float noseY=headY+hh*0.28f*bs; 
-    setColor(0.95f,0.58f,0.63f); 
-    drawTriangle(cx-2.5f*scale,noseY+4*scale, cx+2.5f*scale,noseY+4*scale, cx,noseY+8*scale); 
-    setColor(0.42f,0.20f,0.22f); 
-    glLineWidth(1.4f*scale); 
-    glBegin(GL_LINE_STRIP); 
-    glVertex2f(cx,noseY+8*scale); glVertex2f(cx-6*scale,noseY+14*scale); glEnd(); 
-    glBegin(GL_LINE_STRIP); 
-    glVertex2f(cx,noseY+8*scale); glVertex2f(cx+6*scale,noseY+14*scale); glEnd(); 
-    glLineWidth(1); 
-
-    if(cat.happy>0.7f && !cat.blinking){ 
-        setColor(0.60f,0.20f,0.25f); 
-        drawArc(cx-6*scale, noseY+13*scale, 4*scale, 0, PI, 1.2f*scale, 10); 
-        drawArc(cx+6*scale, noseY+13*scale, 4*scale, 0, PI, 1.2f*scale, 10); 
-    } 
-
-    // Whiskers
-    setColor(0.82f,0.82f,0.82f); 
-    glLineWidth(1.1f*scale); 
-    for(int s=-1;s<=1;s+=2){ 
-        for(int wi=0;wi<3;wi++){ 
-            float wa=(-25+wi*25)*(PI/180.0f); 
-            glBegin(GL_LINES); 
-            glVertex2f(cx+s*3*scale, noseY+4*scale); 
-            glVertex2f(cx+s*(3+28)*scale*cosf(wa), noseY+4*scale+28*scale*sinf(wa)); 
-            glEnd(); 
-        } 
-    } 
-    glLineWidth(1); 
-
-    // Activity FX
-    if(cat.eating){ 
-        setColor(0.7f,0.7f,0.75f); 
-        drawEllipse(cx, cy-bh*0.52f*bs-20*scale, 20*scale, 8*scale); 
-        setColor(0.65f,0.30f,0.10f); 
-        drawEllipse(cx, cy-bh*0.52f*bs-22*scale, 16*scale, 5*scale); 
-    } 
-    if(cat.grooming){ 
-        for(int gi=0;gi<8;gi++){ 
-            float a=globalTime*3+2*PI*gi/8; 
-            float sx=cx+cosf(a)*(bw*bs+12*scale); 
-            float sy=cy+sinf(a)*(bh*bs+12*scale); 
-            glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA); 
-            setColor4(0.9f,0.92f,0.2f,0.8f); 
-            for(int k=0;k<4;k++){ 
-                float ka=a+k*PI/4; 
-                glBegin(GL_LINES); 
-                glVertex2f(sx,sy); 
-                glVertex2f(sx+cosf(ka)*4*scale, sy+sinf(ka)*4*scale); 
-                glEnd(); 
-            } 
-            glDisable(GL_BLEND); 
-        } 
-    } 
-    if(cat.playing){ 
-        float bx2=cx+55*scale*sinf(globalTime*2.5f); 
-        float by2=cy-bh*0.2f; 
-        setColor(0.9f,0.15f,0.5f); 
-        drawCircle(bx2,by2,9*scale); 
-        setColor(0.7f,0.05f,0.35f); 
-        glLineWidth(1.4f); 
-        for(int ri=0;ri<6;ri++){ 
-            float ra=2*PI*ri/6+globalTime; 
-            glBegin(GL_LINES); 
-            glVertex2f(bx2,by2); 
-            glVertex2f(bx2+cosf(ra)*8*scale, by2+sinf(ra)*8*scale); 
-            glEnd(); 
-        } 
-        glLineWidth(1); 
-    } 
-    if(cat.sick){ 
-        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA); 
-        float sa=0.5f+0.5f*sinf(globalTime*4); 
-        setColor4(0.4f,0.85f,0.3f,sa*0.6f); 
-        for(int si=0;si<3;si++){ 
-            float a=globalTime*1.5f+si*2*PI/3; 
-            drawCircle(cx+cosf(a)*(bw*bs*0.8f), cy+sinf(a)*(bh*bs*0.8f), 5*scale,6); 
-        } 
-        glDisable(GL_BLEND); 
-    } 
-    if(cat.stretching){ 
-        setColor(cat.br,cat.bg,cat.bb); 
-        drawEllipse(cx, cy, bw*bs*1.35f, bh*bs*0.7f); 
-    } 
-
-    // Trick effect
-    if(cat.performingTrick && cat.trickTimer>0){
-        drawTrickEffect(cx, cy, cat.currentTrick, cat.trickTimer, scale);
+    // Forehead M and short cheek bars on tabby/ginger/tiger coats.
+    if(cat.type==TABBY || cat.type==GINGER_CAT || cat.type==TIGER_CAT){
+        setColor(cat.sr,cat.sg,cat.sb);
+        drawCatBezier(headX-10*s,headY+11*s,headX-5*s,headY+17*s,headX,headY+11*s,1.5f*s,10);
+        drawCatBezier(headX,headY+11*s,headX+5*s,headY+17*s,headX+10*s,headY+11*s,1.5f*s,10);
     }
 
-    // Mood icon
-    drawMoodIcon(cx, headY+hh*bs+earTop-headY+10*scale, cat.mood); 
+    // Almond-shaped eyes with breed-specific iris colours and the original blink state.
+    float eyeY=headY+2.0f*s;
+    float eyeSep=9.0f*s;
+    float eyeH=(cat.blinking||asleep)?1.0f*s:4.4f*s;
+    for(int side=-1;side<=1;side+=2){
+        float ex=headX+side*eyeSep;
+        if(cat.blinking || asleep){
+            setColor(dr,dg,db);
+            drawCatBezier(ex-5*s,eyeY,ex,eyeY-2*s,ex+5*s,eyeY,1.7f*s,10);
+        }else{
+            setColor(0.97f,0.95f,0.89f); drawEllipse(ex,eyeY,5.7f*s,eyeH+1.0f*s,24,true);
+            setColor(cat.er,cat.eg,cat.eb); drawEllipse(ex,eyeY,3.8f*s,eyeH,24,true);
+            setColor(0.025f,0.018f,0.018f); drawEllipse(ex+0.3f*s,eyeY,1.25f*s,eyeH,18,true);
+            setColor(1,1,1); drawCircle(ex-1.2f*s,eyeY+1.5f*s,1.0f*s,10,true);
+            setColor(dr,dg,db);
+            drawCatBezier(ex-5.8f*s,eyeY+2.5f*s,ex,eyeY+5.0f*s,ex+5.8f*s,eyeY+2.5f*s,0.9f*s,8);
+        }
+    }
 
-    // Warnings
-    float wY=headY+hh*bs+30*scale; 
-    if(cat.hunger>0.65f){ 
-        setColor(1.0f,0.35f,0.1f); 
-        char hb[16]; snprintf(hb,16,"Hungry!"); 
-        drawText(cx-textWidth(hb,0.65f)*0.5f, wY, hb, 0.65f); 
-        wY+=16; 
-    } 
-    if(cat.dirty>0.65f){ 
-        setColor(0.5f,0.75f,0.2f); 
-        char db[16]; snprintf(db,16,"Dirty!"); 
-        drawText(cx-textWidth(db,0.65f)*0.5f, wY, db, 0.65f); 
-        wY+=16; 
-    } 
-    if(cat.health<0.35f){ 
-        setColor(0.3f,0.85f,0.4f); 
-        drawText(cx-12*scale, wY, "Sick!", 0.65f); 
-        wY+=16; 
-    } 
+    // Muzzle pads, triangular nose, philtrum, mouth and whisker follicles.
+    setColor(clamp(cr+0.27f,0,1),clamp(cg+0.25f,0,1),clamp(cb+0.23f,0,1));
+    drawEllipse(headX+1.0f*s,headY-9.0f*s,7.0f*s,5.0f*s,24,true);
+    drawEllipse(headX+10.0f*s,headY-9.0f*s,7.0f*s,5.0f*s,24,true);
+    setColor(0.86f,0.47f,0.54f);
+    drawTriangle(headX+3.0f*s,headY-5.0f*s,headX+9.0f*s,headY-5.0f*s,headX+6.0f*s,headY-9.0f*s);
+    setColor(0.22f,0.12f,0.13f);
+    glBegin(GL_LINES);
+    glVertex2f(headX+6*s,headY-9*s); glVertex2f(headX+6*s,headY-13*s);
+    glVertex2f(headX+6*s,headY-13*s); glVertex2f(headX+2*s,headY-15*s);
+    glVertex2f(headX+6*s,headY-13*s); glVertex2f(headX+10*s,headY-15*s);
+    glEnd();
+    for(int side=-1;side<=1;side+=2)
+        for(int i=0;i<3;i++) drawCircle(headX+6*s+side*(7.0f+i*2.0f)*s,headY-(8.0f+(i%2)*2.0f)*s,0.65f*s,8,true);
 
-    // Trick badge – known tricks count
+    // Three fine whiskers on each cheek.
+    setColor(cat.type==BLACK_CAT?0.72f:0.88f,cat.type==BLACK_CAT?0.70f:0.86f,cat.type==BLACK_CAT?0.76f:0.84f);
+    glLineWidth(0.8f*s);
+    for(int side=-1;side<=1;side+=2){
+        for(int i=0;i<3;i++){
+            float y=headY-9.0f*s+i*3.0f*s;
+            float ex=headX+6.0f*s+side*(28.0f+(i%2)*3.0f)*s;
+            float ey=headY-7.0f*s+i*6.0f*s;
+            glBegin(GL_LINES); glVertex2f(headX+side*8.0f*s,y); glVertex2f(ex,ey); glEnd();
+        }
+    }
+    glLineWidth(1.0f);
+
+    // State overlays: preserve eating, grooming, playing, sick and stretching cues.
+    if(cat.eating){
+        setColor(0.65f,0.36f,0.16f); drawEllipse(headX+20*s,headY-19*s,5*s,3*s,18,true);
+        setColor(0.94f,0.82f,0.48f); drawCircle(headX+21*s,headY-17*s,1.4f*s,10,true);
+    }
+    if(cat.grooming){
+        setColor(0.95f,0.86f,0.25f);
+        for(int i=0;i<5;i++) drawCircle(headX-17*s+i*3*s,headY+24*s+2*sinf(globalTime*8+i),1.2f*s,8,true);
+    }
+    if(cat.playing){
+        float bx=cx+62*s*sinf(globalTime*2.5f), by=cy-8*s;
+        setColor(0.92f,0.18f,0.48f); drawCircle(bx,by,7*s,24,true);
+        setColor(0.62f,0.06f,0.28f); drawArc(bx,by,6*s,0,PI,1.0f*s,12);
+    }
+    if(cat.sick){
+        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        float a=0.35f+0.25f*sinf(globalTime*4.0f);
+        setColor4(0.38f,0.82f,0.30f,a);
+        drawEllipse(headX+18*s,headY+16*s,2.8f*s,2.8f*s,16,true);
+        drawEllipse(headX-18*s,headY+12*s,2.3f*s,2.3f*s,16,true);
+        glDisable(GL_BLEND);
+    }
+    if(cat.stretching){
+        setColor(lr,lg,lb); drawEllipse(bodyX,bodyY+bodyRY*0.35f,bodyRX*0.68f,3.0f*s,32,true);
+    }
+    if(asleep){
+        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        float za=0.5f+0.35f*sinf(globalTime*1.5f);
+        setColor4(0.62f,0.72f,1.0f,za); drawText(headX+25*s,headY+23*s,"z",0.7f);
+        setColor4(0.62f,0.72f,1.0f,za*0.75f); drawText(headX+36*s,headY+34*s,"z",0.9f);
+        glDisable(GL_BLEND);
+    }
+
+    // Keep existing trick, mood, needs and progression indicators.
+    if(cat.performingTrick && cat.trickTimer>0)
+        drawTrickEffect(cx,cy,cat.currentTrick,cat.trickTimer,s);
+    drawMoodIcon(cx,headY+earH+8.0f*s,cat.mood);
+    float labelY=headY+earH+27.0f*s;
+    if(cat.hunger>0.65f){
+        setColor(1.0f,0.35f,0.1f); drawText(cx-18*s,labelY,"Hungry!",0.65f); labelY+=16*s;
+    }
+    if(cat.dirty>0.65f){
+        setColor(0.5f,0.75f,0.2f); drawText(cx-15*s,labelY,"Dirty!",0.65f); labelY+=16*s;
+    }
+    if(cat.health<0.35f){
+        setColor(0.3f,0.85f,0.4f); drawText(cx-12*s,labelY,"Sick!",0.65f);
+    }
     if(cat.trickCount>0){
         char tbuf[16]; snprintf(tbuf,16,"T:%d",cat.trickCount);
-        setColor(0.2f,0.6f,0.9f);
-        drawRect(cx+15*scale, headY+hh*bs+22*scale, 28*scale, 13*scale);
-        setColor(1,1,1);
-        drawText(cx+17*scale, headY+hh*bs+28*scale, tbuf, 0.55f);
+        setColor(0.2f,0.6f,0.9f); drawRect(cx+15*s,headY+earH+22*s,28*s,13*s);
+        setColor(1,1,1); drawText(cx+17*s,headY+earH+28*s,tbuf,0.55f);
     }
-
-    // Level badge
-    char lbuf[8]; snprintf(lbuf,8,"Lv%d",cat.level); 
-    setColor(0.95f,0.75f,0.1f); 
-    drawRect(cx-15*scale, headY+hh*bs+22*scale, 30*scale, 13*scale); 
-    setColor(0.1f,0.05f,0.0f); 
-    drawText(cx-12*scale, headY+hh*bs+28*scale, lbuf, 0.55f); 
-} 
+    char lbuf[8]; snprintf(lbuf,8,"Lv%d",cat.level);
+    setColor(0.95f,0.75f,0.1f); drawRect(cx-15*s,headY+earH+22*s,30*s,13*s);
+    setColor(0.1f,0.05f,0.0f); drawText(cx-12*s,headY+earH+28*s,lbuf,0.55f);
+}
 
 // ───────────────────────────────────────────────────────────────────────────── 
 //  Room decoration helpers 
