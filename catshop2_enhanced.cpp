@@ -1205,6 +1205,70 @@ void drawToy(float x, float y){
     } 
 } 
 
+// ─────────────────────────────────────────────────────────────────────────────
+//  Interior decoration helpers (environment only; cat rendering is untouched)
+// ─────────────────────────────────────────────────────────────────────────────
+void drawWallFrame(float x, float y, float w=74.0f, float h=82.0f){
+    // Soft shadow, wooden frame and a calm botanical print.
+    setColor(0.34f,0.22f,0.14f); drawRoundedRect(x+4,y-4,w,h,5,true);
+    setColor(0.48f,0.29f,0.16f); drawRoundedRect(x,y,w,h,5,true);
+    setColor(0.93f,0.88f,0.75f); drawRect(x+6,y+6,w-12,h-12);
+    setColor(0.78f,0.84f,0.72f); drawEllipse(x+w*0.50f,y+h*0.52f,17,23);
+    setColor(0.30f,0.52f,0.34f);
+    glLineWidth(2.0f); glBegin(GL_LINES);
+    glVertex2f(x+w*0.50f,y+13); glVertex2f(x+w*0.50f,y+h-13);
+    glVertex2f(x+w*0.50f,y+h*0.45f); glVertex2f(x+w*0.31f,y+h*0.64f);
+    glVertex2f(x+w*0.50f,y+h*0.60f); glVertex2f(x+w*0.70f,y+h*0.77f);
+    glEnd(); glLineWidth(1.0f);
+    setColor(0.48f,0.67f,0.43f);
+    drawEllipse(x+w*0.34f,y+h*0.65f,8,4);
+    drawEllipse(x+w*0.67f,y+h*0.77f,8,4);
+    drawEllipse(x+w*0.43f,y+h*0.39f,7,4);
+}
+
+void drawIndoorPlant(float x, float y, float scale=1.0f){
+    // Decorative potted plant; kept clear of cat sprites and interaction objects.
+    setColor(0.20f,0.14f,0.10f); drawEllipse(x+23*scale,y+3*scale,25*scale,5*scale);
+    setColor(0.72f,0.39f,0.24f);
+    drawRect(x+7*scale,y+5*scale,32*scale,25*scale);
+    drawEllipse(x+23*scale,y+30*scale,16*scale,5*scale);
+    setColor(0.34f,0.22f,0.14f); drawRect(x+7*scale,y+5*scale,32*scale,4*scale);
+    setColor(0.25f,0.48f,0.30f);
+    for(int i=0;i<5;i++){
+        float a=(-1.15f+i*0.57f);
+        float ex=x+(23+cosf(a)*25)*scale;
+        float ey=y+(42+sinf(a)*25)*scale;
+        glLineWidth(2.0f); glBegin(GL_LINES);
+        glVertex2f(x+23*scale,y+29*scale); glVertex2f(ex,ey); glEnd();
+        drawEllipse(ex,ey,7*scale,13*scale);
+    }
+    setColor(0.48f,0.68f,0.42f);
+    drawEllipse(x+23*scale,y+62*scale,7*scale,15*scale);
+}
+
+void drawWallShelf(float x, float y){
+    setColor(0.34f,0.20f,0.11f); drawRect(x,y,150,9);
+    setColor(0.60f,0.38f,0.21f); drawRect(x-3,y+9,156,5);
+    setColor(0.42f,0.26f,0.15f); drawRect(x+12,y-18,7,18); drawRect(x+130,y-18,7,18);
+    // A few neatly arranged books and a small planter.
+    setColor(0.70f,0.36f,0.28f); drawRect(x+16,y+14,13,28);
+    setColor(0.34f,0.52f,0.66f); drawRect(x+31,y+14,12,33);
+    setColor(0.82f,0.68f,0.36f); drawRect(x+45,y+14,14,25);
+    setColor(0.48f,0.31f,0.20f); drawRect(x+72,y+14,29,12);
+    drawIndoorPlant(x+103,y+10,0.48f);
+}
+
+void drawFloorRug(float x, float y, float w, float h){
+    setColor(0.30f,0.19f,0.12f); drawRoundedRect(x+5,y-4,w,h,18,true);
+    setColor(0.72f,0.48f,0.34f); drawRoundedRect(x,y,w,h,18,true);
+    setColor(0.88f,0.70f,0.53f); drawRoundedRect(x+10,y+9,w-20,h-18,13,false);
+    setColor(0.88f,0.70f,0.53f);
+    for(int i=0;i<9;i++){
+        float px=x+35+i*(w-70)/8.0f;
+        drawCircle(px,y+h*0.5f,2.4f,12,true);
+    }
+}
+
 // ───────────────────────────────────────────────────────────────────────────── 
 //  Draw Inside Shop
 // ───────────────────────────────────────────────────────────────────────────── 
@@ -1263,6 +1327,16 @@ void drawInsideShop(){
             drawCircle(wx+142,494,18); 
         } 
     } 
+
+    // Warm, lived-in shop details: framed prints, wall shelves and plants.
+    // These are drawn behind the cats and do not alter drawCat() or its animation.
+    const float artXs[] = {455, 955, 1455, 1955, 2455, 2955};
+    for(int ai=0;ai<6;ai++) drawWallFrame(artXs[ai],245,62,78);
+    drawWallShelf(610,285);
+    drawWallShelf(2110,285);
+    drawIndoorPlant(82,202,0.88f);
+    drawIndoorPlant(3060,202,0.88f);
+    drawFloorRug(1120,35,520,112);
 
     // Scratch posts
     for(int spi=0;spi<4;spi++){ 
@@ -1919,7 +1993,9 @@ void drawHUD(){
     setColor(0.13f,0.18f,0.24f); drawRoundedRect(86,WIN_H-110,245,12,6,true); setColor(0.28f,0.76f,0.92f); drawRoundedRect(86,WIN_H-110,245*(sc.xp/100.0f),12,6,true); setColor(0.78f,0.88f,0.95f); snprintf(b,96,"XP %.0f / 100",sc.xp); drawText(176,WIN_H-99,b,0.58f);
 
     // left status panel
-    drawPanel(14,WIN_H-345,300,204,0.84f); setColor(0.88f,0.94f,1); drawTextBold(30,WIN_H-164,"STATUS",0.88f);
+    drawPanel(14,WIN_H-345,300,204,0.84f);
+    setColor(0.30f,0.72f,0.86f); drawRoundedRect(28,WIN_H-174,46,3,1.5f,true);
+    setColor(0.88f,0.94f,1); drawTextBold(30,WIN_H-164,"STATUS",0.88f);
     drawStatusBar(30,WIN_H-190,"Health",sc.health,0.22f,0.78f,0.56f);
     drawStatusBar(30,WIN_H-216,"Hunger",1-sc.hunger,0.96f,0.56f,0.22f);
     drawStatusBar(30,WIN_H-242,"Energy",sc.energy,0.58f,0.48f,0.94f);
@@ -1933,7 +2009,9 @@ void drawHUD(){
     setColor(0.58f,0.78f,0.90f); drawText(WIN_W-140,WIN_H-43,weatherNames[currentWeather],0.82f);
 
     // right information panel
-    drawPanel(WIN_W-334,WIN_H-355,320,255,0.84f); setColor(0.88f,0.94f,1); drawTextBold(WIN_W-316,WIN_H-124,"ACTIVITY & OBJECTIVES",0.86f);
+    drawPanel(WIN_W-334,WIN_H-355,320,255,0.84f);
+    setColor(0.82f,0.57f,0.30f); drawRoundedRect(WIN_W-316,WIN_H-134,58,3,1.5f,true);
+    setColor(0.88f,0.94f,1); drawTextBold(WIN_W-316,WIN_H-124,"ACTIVITY & OBJECTIVES",0.86f);
     setColor(0.60f,0.76f,0.88f); drawText(WIN_W-316,WIN_H-151,"Current activity",0.64f); setColor(0.95f,0.97f,1); drawText(WIN_W-316,WIN_H-170,aiActionNames[sc.aiAction],0.75f);
     setColor(0.60f,0.76f,0.88f); drawText(WIN_W-316,WIN_H-195,"Current trick",0.64f); setColor(0.95f,0.97f,1); drawText(WIN_W-316,WIN_H-214,sc.performingTrick?trickNames[sc.currentTrick]:"None",0.75f);
     setColor(0.60f,0.76f,0.88f); drawText(WIN_W-316,WIN_H-239,"Daily quests",0.64f);
